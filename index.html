@@ -239,7 +239,7 @@ function cardHTML(e,ei){
   const t=[]; if(x.warm!=null && String(x.warm)!=='') t.push('<b class="wu">'+esc(x.warm)+' warm-up</b>'); if(x.sets) t.push(x.sets+' sets'); if(x.reps) t.push(esc(x.reps)+' reps'); if(x.rpe) t.push('RPE '+esc(x.rpe)); if(x.rest) t.push('rest '+esc(String(x.rest).replace(/^~/,'')));
   h+='<div class="tgt">'+t.join(' · ')+'</div>';
   if(x.tech) h+='<span class="tech">Last set: '+esc(x.tech)+'</span>';
-  h+= l ? '<div class="last">'+esc(whenOf(l.s))+': <b>'+l.sets.map(fmtSet).map(esc).join(' · ')+'</b></div>' : '<div class="last">No earlier record for this exercise name.</div>';
+  h+= l ? '<div class="last">Last time: <b>'+l.sets.map(fmtSet).map(esc).join(' · ')+'</b></div>' : '<div class="last">No earlier record for this exercise name.</div>';
   h+='<div class="sets">';
   e.sets.forEach((s,i)=>{ const g=sugg(e,i)||{}; const v=k=> s[k]!=null ? s[k] : (s.touched?'':(g[k]!=null?g[k]:'')); const sc=k=> (s[k]==null && !s.touched && !s.done && g[k]!=null)?' class="sug"':'';
     const id='e'+ei+'s'+i;
