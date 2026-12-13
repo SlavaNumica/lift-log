@@ -7,13 +7,13 @@
 <title>Lift log</title>
 <meta name="claude:search" content="A phone-first workout logger for a weekly lifting program. Pick the training day, and every exercise opens with last session's best set already filled in; tap to confirm or change weight and reps. Includes workout history per exercise and an editable program. Similar to a gym log or strength tracker app.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* Chalk-white surfaces, plate red for actions, green for done, amber for warm-up. One rounded face, big numerals, sentence case. */
 :root{
   --bg:#eef0ec; --card:#ffffff; --field:#f1f2ee; --line:#d5d9d2; --ink:#14181c; --mute:#626c75;
   --accent:#d23f26; --accent-ink:#ffffff; --good:#1f8a4d; --good-bg:#dff1e6; --warm:#a35a00; --danger:#c0392b;
-  --font:"Outfit",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color-scheme:light;
+  --font:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color-scheme:light;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -35,11 +35,11 @@ main{flex:1;padding:0 14px 104px}
 .tabs button{flex:1;background:none;border:0;border-radius:14px;padding:12px 4px;font:600 16px/1 var(--font);color:var(--mute)}
 .tabs button[aria-current="true"]{color:var(--ink);background:var(--field)}
 .bar{position:sticky;top:0;z-index:4;background:var(--bg);padding:6px 4px 10px;margin:0 -4px}
-.days{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 8px}
-.chip{flex:1 1 auto;border:0;background:var(--card);color:var(--mute);border-radius:999px;padding:10px 12px;font:600 15px/1 var(--font);white-space:nowrap;text-align:center}
+.days{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;background:var(--card);border-radius:16px;padding:4px;margin:2px 0 10px;box-shadow:0 1px 0 var(--line)}
+.chip{position:relative;border:0;background:none;color:var(--mute);border-radius:12px;padding:12px 2px;font:600 15px/1 var(--font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;min-width:0}
 .chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
-.chip small{font:600 11px var(--font);color:var(--warm);margin-left:6px}
-.chip[aria-pressed="true"] small{color:var(--accent-ink);opacity:.75}
+.chip small{position:absolute;top:5px;right:7px;width:6px;height:6px;border-radius:50%;background:var(--warm)}
+.chip[aria-pressed="true"] small{background:var(--accent-ink)}
 .meta{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute);padding:0 2px}
 .meta input{border:0;background:var(--card);border-radius:10px;padding:6px 8px;font-size:14px}
 .meta .prog{margin-left:auto;font:600 15px var(--font);color:var(--ink);font-variant-numeric:tabular-nums}
@@ -253,13 +253,14 @@ function cardHTML(e,ei){
   if(S.open[e.ex]) h+='<div class="notes">'+(x.notes?'<p>'+esc(x.notes)+'</p>':'')+(x.subs&&x.subs.length?'<p>Swap options: '+x.subs.map(esc).join(', ')+'</p>':'')+((x.notes||(x.subs&&x.subs.length))?'':'<p>No notes for this exercise.</p>')+'</div>';
   return h+'</section>';
 }
+function shortDay(n){ const w=String(n).replace(/#/g,'').trim().split(/\s+/); const num=w.find(v=>/^\d+$/.test(v)); return (w[0]||'Day')+(num?' '+num:''); }
 function progText(){ let d=0,t=0; for(const e of S.draft.entries) for(const s of e.sets){ t++; if(s.done) d++; } return d+' / '+t+' sets'; }
 function renderLog(){
   if(!S.program || !S.program.days.length){ $('#main').innerHTML='<p class="empty">No training days yet. Add one under Program.</p>'; return; }
   if(!S.dayId || !S.program.days.some(d=>d.id===S.dayId)){ const t=[...S.sessions.values()].filter(x=>x.date===S.date && S.program.days.some(d=>d.id===x.dayId)).sort((x,y)=>(y.u||0)-(x.u||0))[0]; S.dayId=t?t.dayId:nextDay(); }
   if(!S.draft || S.draft.id!==sid()) buildDraft();
   const nx=nextDay();
-  let h='<div class="bar"><div class="days" role="group" aria-label="Training day">'+S.program.days.map(d=>'<button class="chip" data-day="'+esc(d.id)+'" aria-pressed="'+(d.id===S.dayId)+'">'+esc(d.name)+(d.id===nx?'<small>next</small>':'')+'</button>').join('')+'</div>'
+  let h='<div class="bar"><div class="days" role="group" aria-label="Training day">'+S.program.days.map(d=>'<button class="chip" title="'+esc(d.name)+'" aria-label="'+esc(d.name)+(d.id===nx?', next':'')+'" data-day="'+esc(d.id)+'" aria-pressed="'+(d.id===S.dayId)+'">'+esc(shortDay(d.name))+(d.id===nx?'<small></small>':'')+'</button>').join('')+'</div>'
     +'<div class="meta"><label for="date">Date</label><input type="date" id="date" value="'+esc(S.date)+'" max="'+today()+'"><span class="prog" id="prog">'+progText()+'</span></div></div>';
   h+=S.draft.entries.map(cardHTML).join('') || '<p class="empty">This day has no exercises yet. Add them under Program.</p>';
   h+='<p class="hint">Dashed numbers are what you did in each set last time on this day. Tap ✓ to log them as they are, or type over them first. Every confirmed set saves by itself.</p>';
