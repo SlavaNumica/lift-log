@@ -114,7 +114,7 @@ select.pick{width:100%;height:50px;border:0;background:var(--card);border-radius
 </div>
 <script>
 "use strict";
-const BUILD="1797187458";
+const BUILD="1797187599";
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem('liftlog.v1.'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('liftlog.v1.'+k, JSON.stringify(v)); }catch(e){} }
@@ -318,15 +318,13 @@ async function pull(k, force){
 async function fromHash(){ const m=/^#k=([\w-]+)$/.exec(location.hash); if(!m) return; await pull(m[1],true);
   try{ history.replaceState(null,'',location.pathname); }catch(e){} }
 
-async function checkBuild(){
-  if(!SA || navigator.onLine===false) return;
-  try{ const t=await (await fetch('index.html?b='+Date.now(),{cache:'no-store'})).text(); const m=/const BUILD="(\d+)"/.exec(t); if(!m || m[1]===BUILD) return;
-    let tried=null; try{ tried=sessionStorage.getItem('liftlog.tried'); }catch(e){} if(tried===m[1]) return;
-    const busy=S.draft && S.draft.entries.some(e=>e.sets.some(x=>x.touched)); const a=document.activeElement; if(busy || (a && a.tagName==='INPUT')) return;
-    try{ sessionStorage.setItem('liftlog.tried',m[1]); }catch(e){}
-    try{ const c=await caches.open('liftlog-page'); await c.put('index.html',new Response(t,{headers:{'Content-Type':'text/html; charset=utf-8'}})); }catch(e){}
+async function updateApp(btn){
+  btn.disabled=true; btn.textContent='Updating';
+  try{ const c=await caches.open('liftlog-app');
+    for(const f of ['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','sw.js']){ const r=await fetch(f+(f==='./'?'?':'?')+'u='+Date.now(),{cache:'no-store'}); if(!r.ok) throw 0; if(f!=='sw.js') await c.put(new Request(f),r); }
     try{ const r=await navigator.serviceWorker.getRegistration(); if(r) await r.update(); }catch(e){}
-    location.reload(); }catch(e){} }
+    location.reload();
+  }catch(e){ btn.disabled=false; btn.textContent='Could not update. Try again with signal'; } }
 
 /* ---------- program ---------- */
 function renderProgram(){
@@ -339,6 +337,7 @@ function renderProgram(){
       +'<div class="sub"><label style="margin-right:0">Warm-up <input type="text" id="w'+di+'_'+xi+'" data-f="warm" aria-label="Warm-up sets" value="'+esc(x.warm==null?'':x.warm)+'"></label><label><input type="checkbox" id="p'+di+'_'+xi+'" data-f="plates"'+(x.plates?' checked':'')+'> Plates</label><button class="lnk" data-act="up" aria-label="Move up">↑</button><button class="lnk" data-act="down" aria-label="Move down">↓</button><button class="lnk danger" data-act="xdel">Remove</button></div></div>').join('')
     +'<div class="acts"><button class="lnk" data-act="xadd">+ Exercise</button><button class="lnk danger" data-act="ddel">Remove day</button></div></div></details>').join('');
   h+='<div class="acts"><button class="lnk" data-act="dadd">+ Training day</button></div>';
+  if(SA) h+='<h3 class="sec">App</h3><div class="acts"><button class="lnk" data-act="appupdate">Update app</button></div><p class="hint">This version is from '+new Date(Number(BUILD)*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'. The app only looks for a newer one when you tap Update app.</p>';
   h+='<div class="save"><button class="btn ghost" data-act="pcancel">Discard</button><button class="btn" data-act="psave">Save program</button></div>';
   $('#main').innerHTML=h;
 }
@@ -383,6 +382,7 @@ main.addEventListener('click',ev=>{
     if(act==='open'){ const s=S.sessions.get(id); if(!s) return; const d=S.program.days.find(d=>d.id===s.dayId||norm(d.name)===norm(s.day)); if(d){ S.dayId=d.id; S.date=s.date; S.draft=null; go('log'); } }
     else if(act==='del'){ if(b.dataset.arm){ S.sessions.delete(id); S.dirty.delete(id); S.deleted.add(id); if(S.draft && S.draft.id===id) S.draft=null; persist(); queueFlush(); render(); } else { b.dataset.arm='1'; b.textContent='Tap again to delete'; } }
   } else if(S.view==='program'){ const det=b.closest('details'); const d=det ? S.edit.days[+det.dataset.di] : null; const pe=b.closest('.pe'); const xi=pe?+pe.dataset.xi:-1;
+    if(act==='appupdate'){ updateApp(b); return; }
     if(act==='psave'){ saveProgram(); return; } if(act==='pcancel'){ S.edit=null; render(); return; }
     if(act==='dadd'){ const id='d'+Date.now().toString(36); S.edit.days.push({id,name:'New day',ex:[]}); S.open['p'+id]=true; }
     else if(act==='ddel'){ if(!b.dataset.arm){ b.dataset.arm='1'; b.textContent='Tap again to remove'; return; } S.edit.days.splice(+det.dataset.di,1); }
@@ -404,7 +404,7 @@ main.addEventListener('click',ev=>{
     try{ if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js'); if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
     if(!S.program.days.length){ $('#main').innerHTML='<p class="empty">Open your personal setup link once to load your program and history.</p>'; setSync('local'); return; }
     render(); setSync(cloud()?'cloud':'local'); const k=LS.get('k',null); (k?pull(k,false):Promise.resolve(false)).then(ok=>{ if(ok) refresh(); pullCloud(); });
-    window.addEventListener('online',()=>{ pullCloud(); checkBuild(); }); document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ pullCloud(); checkBuild(); } }); checkBuild(); return; }
+    window.addEventListener('online',()=>pullCloud()); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) pullCloud(); }); return; }
   render(); connect();
 })();
 </script>
