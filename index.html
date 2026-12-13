@@ -146,11 +146,34 @@ const whenOf = s => s.imported ? s.label : fmtDate(s.date);
 
 /* ---------- storage ---------- */
 function persist(){ const o={}; for(const [id,s] of S.sessions) o[id]=s; LS.set('sessions',o); LS.set('dirty',[...S.dirty]); LS.set('deleted',[...S.deleted]); }
-function setSync(state){ S.sync=state; const el=$('#sync'); const t={load:'Loading',wait:'Connecting',ok:'Saved',saving:'Saving',local:SA?'Saved on this phone':'Saved on this device only',stale:"Can't reach saved data yet"}[state];
-  el.className='sync'+((state==='ok'||(SA&&state==='local'))?' ok':(state==='local'||state==='stale')?' warn':''); el.lastElementChild.textContent=t; }
+function setSync(state){ S.sync=state; const el=$('#sync'); const t={load:'Loading',wait:'Connecting',ok:'Saved',saving:'Saving',local:SA?'Saved on this phone':'Saved on this device only',cloud:'Synced to your sheet',pend:'Will sync when online',stale:"Can't reach saved data yet"}[state];
+  el.className='sync'+((state==='ok'||state==='cloud'||(SA&&state==='local'))?' ok':state==='pend'?' warn':(state==='local'||state==='stale')?' warn':''); el.lastElementChild.textContent=t; }
 let chain=Promise.resolve(), flushT=null;
-function queueFlush(){ clearTimeout(flushT); flushT=setTimeout(flush,700); }
+function queueFlush(){ clearTimeout(flushT); flushT=setTimeout(flush,SA?2500:700); }
+function cloud(){ return SA ? LS.get('sync',null) : null; }
+function flushCloud(){
+  const c=cloud(); if(!c){ setSync('local'); return; }
+  chain = chain.then(async()=>{
+    const ids=[...S.dirty], del=[...S.deleted], pd=LS.get('progDirty',false);
+    if(!ids.length && !del.length && !pd){ setSync('cloud'); return; }
+    if(navigator.onLine===false){ setSync('pend'); return; }
+    setSync('saving'); const sent=ids.map(id=>S.sessions.get(id)).filter(Boolean);
+    try{ const r=await fetch(c.url,{method:'POST',body:JSON.stringify({key:c.key,sessions:sent,deleted:del,program:pd?S.program:null})}); const o=await r.json(); if(!o.ok) throw 0;
+      for(const x of sent){ const now=S.sessions.get(x.id); if(!now || now.u===x.u) S.dirty.delete(x.id); } for(const id of ids) if(!S.sessions.has(id)) S.dirty.delete(id);
+      for(const id of del) S.deleted.delete(id); if(pd) LS.set('progDirty',false); persist(); setSync(S.dirty.size?'saving':'cloud'); if(S.dirty.size) queueFlush();
+    }catch(e){ setSync('pend'); }
+  });
+}
+async function pullCloud(){
+  const c=cloud(); if(!c || navigator.onLine===false) return;
+  try{ const o=await (await fetch(c.url+'?key='+encodeURIComponent(c.key))).json(); if(!o.ok) return; let ch=false;
+    for(const x of o.sessions||[]){ if(!x || !x.id || S.dirty.has(x.id) || S.deleted.has(x.id)) continue; const loc=S.sessions.get(x.id); if(!loc || (x.u||0)>(loc.u||0)){ S.sessions.set(x.id,x); ch=true; } }
+    if(o.program && Array.isArray(o.program.days) && !LS.get('progDirty',false) && (o.program.u||0)>(S.program.u||0)){ S.program=o.program; LS.set('program',S.program); S.draft=null; ch=true; }
+    if(ch){ persist(); refresh(); } }catch(e){}
+  flushCloud();
+}
 function flush(){
+  if(SA){ flushCloud(); return; }
   if(!S.db) { if(S.sync!=='wait'&&S.sync!=='stale') setSync('local'); return; }
   chain = chain.then(async()=>{
     if(!S.dirty.size && !S.deleted.size) return;
@@ -274,7 +297,7 @@ function renderHistory(){
   h+=list.slice(0,120).map(s=>'<details class="row"><summary><b>'+esc(s.day)+'</b><span>'+esc(whenOf(s))+(s.imported?' · from sheet':'')+'</span></summary><div class="in">'
     +(s.entries||[]).map(e=>'<div><em>'+esc(e.ex)+'</em><span>'+e.sets.map(fmtSet).map(esc).join(' · ')+'</span></div>').join('')
     +(s.imported?'':'<div style="justify-content:flex-end"><button class="lnk" data-act="open" data-id="'+esc(s.id)+'">Open to edit</button><button class="lnk danger" data-act="del" data-id="'+esc(s.id)+'">Delete</button></div>')+'</div></details>').join('');
-  if(SA) h+='<h3 class="sec">Backup</h3><div class="acts"><button class="lnk" data-act="export">Save a backup file</button><label class="lnk" for="restore" style="cursor:pointer">Restore from a backup file</label><input type="file" id="restore" accept="application/json,.json" hidden></div><p class="hint">Your log lives on this phone only. Save a backup file now and then.</p>';
+  if(SA) h+='<h3 class="sec">Backup</h3><div class="acts"><button class="lnk" data-act="export">Save a backup file</button><label class="lnk" for="restore" style="cursor:pointer">Restore from a backup file</label><input type="file" id="restore" accept="application/json,.json" hidden></div><p class="hint">'+(cloud()?'Every confirmed set is also saved to your Google Sheet when the phone has signal.':'Your log lives on this phone only. Save a backup file now and then.')+'</p>';
   $('#main').innerHTML=h;
 }
 function exportBackup(){ const o={app:'liftlog',v:1,at:new Date().toISOString(),program:S.program,imported:S.imported,sessions:[...S.sessions.values()]};
@@ -282,6 +305,7 @@ function exportBackup(){ const o={app:'liftlog',v:1,at:new Date().toISOString(),
 function applyData(o, force){ if(!o || typeof o!=='object') return false;
   if(Array.isArray(o.imported||o.history)){ S.imported=o.imported||o.history; LS.set('imported',S.imported); }
   if(o.program && Array.isArray(o.program.days) && (force || !LS.get('program',null))){ S.program=o.program; LS.set('program',S.program); }
+  if(o.sync && typeof o.sync.url==='string' && o.sync.url.indexOf('https://script.google.com/')===0) LS.set('sync',o.sync);
   for(const s of (o.sessions||[])){ if(!s || !s.id) continue; const loc=S.sessions.get(s.id); if(!loc || (s.u||0)>(loc.u||0)) S.sessions.set(s.id,s); }
   persist(); S.draft=null; return true; }
 async function pull(k, force){
@@ -314,7 +338,7 @@ async function saveProgram(){
   for(const d of S.edit.days) for(const x of d.ex){ const o=old[x.id]; if(o && norm(o)!==norm(x.name)){ x.aka=[...new Set((x.aka||[]).concat(o))]; delete x.url; } }
   S.program=clone(S.edit); S.program.u=Date.now(); S.edit=null; S.draft=null; LS.set('program',S.program);
   if(S.db){ S.progDirty=true; setSync('saving'); try{ await S.db.doc('config/program').set(clone(S.program)); LS.set('progDirty',false); setSync('ok'); }catch(e){ setSync('stale'); LS.set('progDirty',true); } S.progDirty=false; }
-  else { LS.set('progDirty',true); }
+  else { LS.set('progDirty',true); queueFlush(); }
   go('log');
 }
 
@@ -369,7 +393,8 @@ main.addEventListener('click',ev=>{
   if(SA){ await fromHash(); const l=document.createElement('link'); l.rel='manifest'; l.href='manifest.webmanifest'; document.head.appendChild(l);
     try{ if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js'); if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
     if(!S.program.days.length){ $('#main').innerHTML='<p class="empty">Open your personal setup link once to load your program and history.</p>'; setSync('local'); return; }
-    render(); setSync('local'); const k=LS.get('k',null); if(k) pull(k,false).then(ok=>{ if(ok) refresh(); }); return; }
+    render(); setSync(cloud()?'cloud':'local'); const k=LS.get('k',null); (k?pull(k,false):Promise.resolve(false)).then(ok=>{ if(ok) refresh(); pullCloud(); });
+    window.addEventListener('online',()=>pullCloud()); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) pullCloud(); }); return; }
   render(); connect();
 })();
 </script>
