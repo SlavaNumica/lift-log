@@ -284,9 +284,12 @@ function applyData(o, force){ if(!o || typeof o!=='object') return false;
   if(o.program && Array.isArray(o.program.days) && (force || !LS.get('program',null))){ S.program=o.program; LS.set('program',S.program); }
   for(const s of (o.sessions||[])){ if(!s || !s.id) continue; const loc=S.sessions.get(s.id); if(!loc || (s.u||0)>(loc.u||0)) S.sessions.set(s.id,s); }
   persist(); S.draft=null; return true; }
-async function fromHash(){ const m=/^#d=([\w-]+)$/.exec(location.hash); if(!m) return;
-  try{ const bin=atob(m[1].replace(/-/g,'+').replace(/_/g,'/')); const u8=Uint8Array.from(bin,c=>c.charCodeAt(0));
-    const txt=await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); applyData(JSON.parse(txt), true); }catch(e){}
+async function fromHash(){ const m=/^#k=([\w-]+)$/.exec(location.hash); if(!m) return;
+  try{ const b64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    const buf=new Uint8Array(await (await fetch('data.bin',{cache:'no-store'})).arrayBuffer());
+    const key=await crypto.subtle.importKey('raw',b64(m[1]),'AES-GCM',false,['decrypt']);
+    const z=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},key,buf.slice(12));
+    const txt=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); applyData(JSON.parse(txt), true); }catch(e){}
   try{ history.replaceState(null,'',location.pathname); }catch(e){} }
 
 /* ---------- program ---------- */
