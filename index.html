@@ -229,8 +229,8 @@ function cardHTML(e,ei){
     if(pl){ const p=Number(v('p'))||0, xx=Number(v('x'))||0; if(p||xx) h+='<div class="tot">= '+(p*45+xx)+' lb on the machine</div>'; }
     h+='</div>'; });
   h+='</div><div class="acts"><button class="lnk" data-act="add">+ Set</button>'+(e.sets.length>1?'<button class="lnk" data-act="rem">− Set</button>':'')
-    +((typeof x.url==='string' && x.url.indexOf('https://')===0)?'<a class="lnk" style="text-decoration:none" target="_blank" rel="noopener" href="'+esc(x.url)+'">Video</a>':'')+((x.notes||x.subs)?'<button class="lnk" data-act="info" aria-expanded="'+(S.open[e.ex]?'true':'false')+'">'+(S.open[e.ex]?'Hide notes':'Notes')+'</button>':'')+'</div>';
-  if(S.open[e.ex]) h+='<div class="notes">'+(x.notes?'<p>'+esc(x.notes)+'</p>':'')+(x.subs?'<p>Swap options: '+x.subs.map(esc).join(' · ')+'</p>':'')+'</div>';
+    +((typeof x.url==='string' && x.url.indexOf('https://')===0)?'<a class="lnk" style="text-decoration:none" target="_blank" rel="noopener" href="'+esc(x.url)+'">Video</a>':'<span class="lnk" style="opacity:.5">No video</span>')+'<button class="lnk" data-act="info" aria-expanded="'+(S.open[e.ex]?'true':'false')+'">'+(S.open[e.ex]?'Hide notes':'Notes')+'</button></div>';
+  if(S.open[e.ex]) h+='<div class="notes">'+(x.notes?'<p>'+esc(x.notes)+'</p>':'')+(x.subs&&x.subs.length?'<p>Swap options: '+x.subs.map(esc).join(' · ')+'</p>':'')+((x.notes||(x.subs&&x.subs.length))?'':'<p>No notes for this exercise.</p>')+'</div>';
   return h+'</section>';
 }
 function progText(){ let d=0,t=0; for(const e of S.draft.entries) for(const s of e.sets){ t++; if(s.done) d++; } return d+' / '+t+' sets'; }
@@ -284,12 +284,14 @@ function applyData(o, force){ if(!o || typeof o!=='object') return false;
   if(o.program && Array.isArray(o.program.days) && (force || !LS.get('program',null))){ S.program=o.program; LS.set('program',S.program); }
   for(const s of (o.sessions||[])){ if(!s || !s.id) continue; const loc=S.sessions.get(s.id); if(!loc || (s.u||0)>(loc.u||0)) S.sessions.set(s.id,s); }
   persist(); S.draft=null; return true; }
-async function fromHash(){ const m=/^#k=([\w-]+)$/.exec(location.hash); if(!m) return;
+async function pull(k, force){
   try{ const b64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
     const buf=new Uint8Array(await (await fetch('data.bin',{cache:'no-store'})).arrayBuffer());
-    const key=await crypto.subtle.importKey('raw',b64(m[1]),'AES-GCM',false,['decrypt']);
+    const key=await crypto.subtle.importKey('raw',b64(k),'AES-GCM',false,['decrypt']);
     const z=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},key,buf.slice(12));
-    const txt=await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); applyData(JSON.parse(txt), true); }catch(e){}
+    const o=JSON.parse(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
+    if(!force && (o.rev||1)<=LS.get('rev',0)) return false; applyData(o,true); LS.set('rev',o.rev||1); LS.set('k',k); return true; }catch(e){ return false; } }
+async function fromHash(){ const m=/^#k=([\w-]+)$/.exec(location.hash); if(!m) return; await pull(m[1],true);
   try{ history.replaceState(null,'',location.pathname); }catch(e){} }
 
 /* ---------- program ---------- */
@@ -367,7 +369,7 @@ main.addEventListener('click',ev=>{
   if(SA){ await fromHash(); const l=document.createElement('link'); l.rel='manifest'; l.href='manifest.webmanifest'; document.head.appendChild(l);
     try{ if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js'); if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
     if(!S.program.days.length){ $('#main').innerHTML='<p class="empty">Open your personal setup link once to load your program and history.</p>'; setSync('local'); return; }
-    render(); setSync('local'); return; }
+    render(); setSync('local'); const k=LS.get('k',null); if(k) pull(k,false).then(ok=>{ if(ok) refresh(); }); return; }
   render(); connect();
 })();
 </script>
