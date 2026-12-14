@@ -237,8 +237,8 @@ function cardHTML(e,ei){
   if(wc>0){ const b=(l && l.best && l.best.w>0) ? l.best.w : null; const steps=(wc===1?[0.6]:[0.5,0.7]);
     const base=Number(x.base)||0, bw=Number(x.bw)||0;
     const one=k=>{ if(bw){ const add=Math.round(((b+bw)*k-bw)/2.5)*2.5; return add>0 ? '+'+add+' lb' : 'bodyweight'; }
-      return pl ? warmPlates(Math.max(0,(b+base)*k-base)) : warmLb(b*k)+' lb'; };
-    t.push('<span class="tag wu">Warm-up '+(b==null ? (wc===1?'1 set':'2 sets') : steps.map(one).join(' then '))+'</span>'); }
+      return pl ? warmPlates(Math.max(0,(b+base)*k-base)) : warmLb(b*k); };
+    t.push('<span class="tag wu">Warm-up '+(b==null ? (wc===1?'1 set':'2 sets') : steps.map(one).join(' then ')+((pl||bw)?'':' lb'))+'</span>'); }
   if(x.sets) t.push('<span class="tag">'+x.sets+(x.reps?' × '+esc(x.reps):' sets')+'</span>'); if(x.rpe) t.push('<span class="tag">RPE '+esc(x.rpe)+'</span>'); if(x.rest) t.push('<span class="tag">Rest '+esc(String(x.rest).replace(/^~/,''))+'</span>');
   if(x.tech) t.push('<span class="tag tech">Last set: '+esc(x.tech)+'</span>');
   h+='<div class="tgt">'+t.join('')+'</div>';
