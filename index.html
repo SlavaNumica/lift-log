@@ -114,7 +114,7 @@ select.pick{width:100%;height:50px;border:0;background:var(--card);border-radius
 </div>
 <script>
 "use strict";
-const BUILD="1797187599";
+const BUILD="1797225561";
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem('liftlog.v1.'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('liftlog.v1.'+k, JSON.stringify(v)); }catch(e){} }
@@ -135,7 +135,7 @@ function best(sets){ let b=null; for(const s of sets) if(s.w!=null && (!b || bet
 function fmtSet(s){ if(s.w==null) return s.t||'–'; const w = s.p!=null ? s.p+' pl'+(s.x?' +'+s.x:'') : String(s.w); return w+(s.r!=null?' × '+s.r:''); }
 function lastFor(x, dayId, beforeKey, skipId){
   const list=all(); const ns=new Set([x.name].concat(x.aka||[]).map(norm));
-  for(const same of [true,false]) for(let i=list.length-1;i>=0;i--){ const s=list[i]; if(s.id===skipId || key(s)>=beforeKey || (same && s.dayId!==dayId)) continue;
+  for(let i=list.length-1;i>=0;i--){ const s=list[i]; if(s.id===skipId || key(s)>=beforeKey) continue;
     const e=(s.entries||[]).find(e=>ns.has(norm(e.ex))); if(e && e.sets && e.sets.some(v=>v.w!=null)) return {s, sets:e.sets, best:best(e.sets)}; }
   return null;
 }
@@ -264,7 +264,7 @@ function renderLog(){
   let h='<div class="bar"><div class="days" role="group" aria-label="Training day">'+S.program.days.map(d=>'<button class="chip" title="'+esc(d.name)+'" aria-label="'+esc(d.name)+(d.id===nx?', next':'')+'" data-day="'+esc(d.id)+'" aria-pressed="'+(d.id===S.dayId)+'">'+esc(shortDay(d.name))+(d.id===nx?'<small></small>':'')+'</button>').join('')+'</div>'
     +'<div class="meta"><label for="date">Date</label><input type="date" id="date" value="'+esc(S.date)+'" max="'+today()+'"><span class="prog" id="prog">'+progText()+'</span></div></div>';
   h+=S.draft.entries.map(cardHTML).join('') || '<p class="empty">This day has no exercises yet. Add them under Program.</p>';
-  h+='<p class="hint">Dashed numbers are what you did in each set last time on this day. Tap ✓ to log them as they are, or type over them first. Every confirmed set saves by itself.</p>';
+  h+='<p class="hint">Grey numbers are what you did in each set the last time you did this exercise. Tap ✓ to log them as they are, or type over them first. Every confirmed set saves by itself.</p>';
   $('#main').innerHTML=h;
 }
 function readSet(card, e, i){
