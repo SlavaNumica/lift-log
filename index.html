@@ -114,7 +114,7 @@ select.pick{width:100%;height:50px;border:0;background:var(--card);border-radius
 </div>
 <script>
 "use strict";
-const BUILD="1797226960";
+const BUILD="1797227202";
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem('liftlog.v1.'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('liftlog.v1.'+k, JSON.stringify(v)); }catch(e){} }
@@ -259,8 +259,7 @@ function cardHTML(e,ei){
 function shortDay(n){ const w=String(n).replace(/#/g,'').trim().split(/\s+/); const num=w.find(v=>/^\d+$/.test(v)); return (w[0]||'Day')+(num?' '+num:''); }
 function warmCount(v){ const m=/\d+/.exec(String(v==null?'':v)); return m ? Math.min(2,Number(m[0])) : 0; }
 function warmLb(v){ return String(Math.round(v/2.5)*2.5); }
-function warmPlates(v){ let best=null; const p0=Math.floor(v/45); for(let p=Math.max(0,p0-1);p<=p0+1;p++) for(const x of [0,10,25,35]){ const d=Math.abs(p*45+x-v); if(!best || d<best.d) best={p,x,d}; }
-  if(!best.p && !best.x) return 'empty'; return (best.p?best.p+' pl':'')+(best.x?(best.p?' +':'')+best.x+(best.p?'':' lb'):''); }
+function warmPlates(v){ const t=Math.round(v/2.5)*2.5, p=Math.floor(t/45), x=t-p*45; if(!p && !x) return 'empty'; return (p?p+' pl':'')+(x?(p?' +':'')+x+(p?'':' lb'):''); }
 function progText(){ let d=0,t=0; for(const e of S.draft.entries) for(const s of e.sets){ t++; if(s.done) d++; } return d+' / '+t+' sets'; }
 function renderLog(){
   if(!S.program || !S.program.days.length){ $('#main').innerHTML='<p class="empty">No training days yet. Add one under Program.</p>'; return; }
