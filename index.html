@@ -114,7 +114,7 @@ select.pick{width:100%;height:50px;border:0;background:var(--card);border-radius
 </div>
 <script>
 "use strict";
-const BUILD="1797227202";
+const BUILD="1797227567";
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem('liftlog.v1.'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('liftlog.v1.'+k, JSON.stringify(v)); }catch(e){} }
@@ -235,7 +235,7 @@ function cardHTML(e,ei){
   let h='<section class="card'+(done?' done':'')+'" data-ei="'+ei+'"><h2>'+esc(e.ex)+'</h2>';
   const t=[]; const wc=warmCount(x.warm);
   if(wc>0){ const b=(l && l.best && l.best.w>0) ? l.best.w : null; const steps=(wc===1?[0.6]:[0.5,0.7]);
-    t.push('<span class="tag wu">Warm-up '+(b==null ? (wc===1?'1 set':'2 sets') : steps.map(k=>pl?warmPlates(b*k):warmLb(b*k)).join(' then ')+(pl?'':' lb'))+'</span>'); }
+    t.push('<span class="tag wu">Warm-up '+(b==null ? (wc===1?'1 set':'2 sets') : steps.map(k=>pl?warmPlates(Math.max(0,(b+(Number(x.base)||0))*k-(Number(x.base)||0))):warmLb(b*k)).join(' then ')+(pl?'':' lb'))+'</span>'); }
   if(x.sets) t.push('<span class="tag">'+x.sets+(x.reps?' × '+esc(x.reps):' sets')+'</span>'); if(x.rpe) t.push('<span class="tag">RPE '+esc(x.rpe)+'</span>'); if(x.rest) t.push('<span class="tag">Rest '+esc(String(x.rest).replace(/^~/,''))+'</span>');
   if(x.tech) t.push('<span class="tag tech">Last set: '+esc(x.tech)+'</span>');
   h+='<div class="tgt">'+t.join('')+'</div>';
