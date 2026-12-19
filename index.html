@@ -15,6 +15,10 @@
   --accent:#d23f26; --accent-ink:#ffffff; --good:#1f8a4d; --good-bg:#dff1e6; --warm:#a35a00; --danger:#c0392b;
   --font:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color-scheme:light;
 }
+body.deload{--bg:#dde6f0; --field:#e9eef5; --line:#c3cfdd; --accent:#2c5c94}
+.dl{margin:0 14px 10px;padding:12px 14px;border-radius:14px;background:var(--accent);color:var(--accent-ink);font:600 16px/1.3 var(--font)}
+.dl[hidden]{display:none}
+.set input:disabled{opacity:.75} .ck:disabled,.lnk:disabled{opacity:.35}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:400 16px/1.4 var(--font);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
@@ -105,6 +109,7 @@ select.pick{width:100%;height:50px;border:0;background:var(--card);border-radius
     <div class="brand">Lift <b>log</b></div>
     <div class="sync" id="sync"><i></i><span>Loading</span></div>
   </claude-header>
+  <div class="dl" id="dl" role="status" hidden>Deload week: go light, nothing is logged</div>
   <main id="main"><p class="empty">Loading your program…</p></main>
   <nav class="tabs" aria-label="Sections"><div>
     <button data-tab="log" aria-current="true">Log</button>
@@ -114,7 +119,7 @@ select.pick{width:100%;height:50px;border:0;background:var(--card);border-radius
 </div>
 <script>
 "use strict";
-const BUILD="1797312276";
+const BUILD="1797643406";
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem('liftlog.v1.'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('liftlog.v1.'+k, JSON.stringify(v)); }catch(e){} }
@@ -209,6 +214,9 @@ function refresh(){ const a=document.activeElement; if(a && (a.tagName==='INPUT'
 document.addEventListener('focusout',()=>setTimeout(()=>{ if(S.pending){ S.pending=false; refresh(); } },50));
 
 /* ---------- log ---------- */
+const DELOAD={start:'2027-01-04',every:10};
+function dayNo(iso){ const [y,m,d]=iso.split('-').map(Number); return Math.round(Date.UTC(y,m-1,d)/864e5); }
+function isDeload(iso){ const n=dayNo(iso), mon=n-((n+3)%7), diff=mon-dayNo(DELOAD.start); return diff>=0 && diff%(DELOAD.every*7)===0; }
 function day(){ return S.program.days.find(d=>d.id===S.dayId) || S.program.days[0]; }
 function nextDay(){ const list=all(); const days=S.program.days; for(let i=list.length-1;i>=0;i--){ const ix=days.findIndex(d=>d.id===list[i].dayId||norm(d.name)===norm(list[i].day)); if(ix>=0) return days[(ix+1)%days.length].id; } return days[0] && days[0].id; }
 function sid(){ return 's-'+S.date.replace(/-/g,'')+'-'+S.dayId; }
@@ -222,16 +230,18 @@ function buildDraft(){
   S.draft={id, dayId:d.id, day:d.name, date:S.date, entries, u:ex?ex.u:0};
 }
 function sugg(e,i){
-  const L=e._l ? e._l.sets.filter(s=>s.w!=null) : []; const li=L.length ? (L[i]||L[L.length-1]) : null;
+  const L=e._l ? e._l.sets.filter(s=>s.w!=null) : []; let li=L.length ? (L[i]||L[L.length-1]) : null;
+  const rs=String(e.x.reps==null?'':e.x.reps).trim(); if(/^\d+$/.test(rs)) li=Object.assign({},li||{},{r:Number(rs)});
   let pj=-1; for(let j=i-1;j>=0;j--) if(e.sets[j].done){ pj=j; break; }
   if(pj<0) return li; const p=e.sets[pj], lp=L[pj]; if(!li) return p;
+  if(rs.indexOf(',')<0) return {w:p.w, p:p.p, x:p.x, r:(p.r!=null?p.r:li.r)};
   if(lp && p.w===lp.w) return li;
   if(!lp || L.every(s=>s.w===L[0].w)) return Object.assign({},li,{w:p.w,p:p.p,x:p.x});
   return li;
 }
 function cardHTML(e,ei){
   const x=e.x, pl=!!x.plates, dkey=1e6+Date.parse(S.date+'T00:00:00Z')/864e5, l=e._l=lastFor(x,S.draft.dayId,dkey,S.draft.id);
-  const done=e.sets.length && e.sets.every(s=>s.done);
+  const done=e.sets.length && e.sets.every(s=>s.done); const lock=isDeload(S.date), dis=lock?' disabled':'';
   let h='<section class="card'+(done?' done':'')+'" data-ei="'+ei+'"><h2>'+esc(e.ex)+'</h2>';
   const t=[]; const wc=warmCount(x.warm);
   if(wc>0){ const b=(l && l.best && l.best.w>0) ? l.best.w : null; const steps=(wc===1?[0.6]:[0.5,0.7]);
@@ -247,14 +257,14 @@ function cardHTML(e,ei){
   e.sets.forEach((s,i)=>{ const g=sugg(e,i)||{}; const v=k=> s[k]!=null ? s[k] : (s.touched?'':(g[k]!=null?g[k]:'')); const sc=k=> (s[k]==null && !s.touched && !s.done && g[k]!=null)?' class="sug"':'';
     const id='e'+ei+'s'+i;
     h+='<div class="set'+(pl?' pl':'')+(s.done?' ok':'')+'" data-si="'+i+'"><div class="n">'+(i+1)+'</div>';
-    if(pl){ h+='<div class="f"><input id="'+id+'p" data-k="p" inputmode="decimal" autocomplete="off" aria-label="Plates, set '+(i+1)+'" value="'+esc(v('p'))+'"'+sc('p')+'><span>plates</span></div>'
-          +'<div class="f"><input id="'+id+'x" data-k="x" inputmode="decimal" autocomplete="off" aria-label="Extra pounds, set '+(i+1)+'" value="'+esc(v('x'))+'"'+sc('x')+'><span>+lb</span></div>'; }
-    else h+='<div class="f"><input id="'+id+'w" data-k="w" inputmode="decimal" autocomplete="off" aria-label="Weight, set '+(i+1)+'" value="'+esc(v('w'))+'"'+sc('w')+'><span>lb</span></div>';
-    h+='<div class="x">×</div><div class="f"><input id="'+id+'r" data-k="r" inputmode="decimal" autocomplete="off" aria-label="Reps, set '+(i+1)+'" value="'+esc(v('r'))+'"'+sc('r')+'><span>reps</span></div>'
-      +'<button class="ck" data-act="ck" aria-label="'+(s.done?'Edit set ':'Confirm set ')+(i+1)+'" aria-pressed="'+(s.done?'true':'false')+'">✓</button>';
+    if(pl){ h+='<div class="f"><input id="'+id+'p" data-k="p" inputmode="decimal" autocomplete="off"'+dis+' aria-label="Plates, set '+(i+1)+'" value="'+esc(v('p'))+'"'+sc('p')+'><span>plates</span></div>'
+          +'<div class="f"><input id="'+id+'x" data-k="x" inputmode="decimal" autocomplete="off"'+dis+' aria-label="Extra pounds, set '+(i+1)+'" value="'+esc(v('x'))+'"'+sc('x')+'><span>+lb</span></div>'; }
+    else h+='<div class="f"><input id="'+id+'w" data-k="w" inputmode="decimal" autocomplete="off"'+dis+' aria-label="Weight, set '+(i+1)+'" value="'+esc(v('w'))+'"'+sc('w')+'><span>lb</span></div>';
+    h+='<div class="x">×</div><div class="f"><input id="'+id+'r" data-k="r" inputmode="decimal" autocomplete="off"'+dis+' aria-label="Reps, set '+(i+1)+'" value="'+esc(v('r'))+'"'+sc('r')+'><span>reps</span></div>'
+      +'<button class="ck" data-act="ck"'+dis+' aria-label="'+(s.done?'Edit set ':'Confirm set ')+(i+1)+'" aria-pressed="'+(s.done?'true':'false')+'">✓</button>';
     if(pl){ const p=Number(v('p'))||0, xx=Number(v('x'))||0; if(p||xx) h+='<div class="tot">= '+(p*45+xx)+' lb on the machine</div>'; }
     h+='</div>'; });
-  h+='</div><div class="acts"><button class="lnk" data-act="add">+ Set</button>'+(e.sets.length>1?'<button class="lnk" data-act="rem">− Set</button>':'')
+  h+='</div><div class="acts"><button class="lnk" data-act="add"'+dis+'>+ Set</button>'+(e.sets.length>1?'<button class="lnk" data-act="rem"'+dis+'>− Set</button>':'')
     +((typeof x.url==='string' && x.url.indexOf('https://')===0)?'<a class="lnk" style="text-decoration:none" target="_blank" rel="noopener" href="'+esc(x.url)+'">Video</a>':'<span class="lnk" style="opacity:.5">No video</span>')+'<button class="lnk" data-act="info" aria-expanded="'+(S.open[e.ex]?'true':'false')+'">'+(S.open[e.ex]?'Hide notes':'Notes')+'</button></div>';
   if(S.open[e.ex]) h+='<div class="notes">'+(x.notes?'<p>'+esc(x.notes)+'</p>':'')+(x.subs&&x.subs.length?'<p>Swap options: '+x.subs.map(esc).join(', ')+'</p>':'')+((x.notes||(x.subs&&x.subs.length))?'':'<p>No notes for this exercise.</p>')+'</div>';
   return h+'</section>';
@@ -360,7 +370,7 @@ async function saveProgram(){
 }
 
 /* ---------- events ---------- */
-function render(){ document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-current', b.dataset.tab===S.view)); if(!S.program) return; ({log:renderLog,history:renderHistory,program:renderProgram})[S.view](); }
+function render(){ const dl=isDeload(today()); document.body.classList.toggle('deload',dl); $('#dl').hidden=!dl; document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-current', b.dataset.tab===S.view)); if(!S.program) return; ({log:renderLog,history:renderHistory,program:renderProgram})[S.view](); }
 function go(v){ if(S.view==='program' && v!=='program') S.edit=null; S.view=v; render(); window.scrollTo(0,0); }
 document.querySelector('.tabs').addEventListener('click',ev=>{ const b=ev.target.closest('button[data-tab]'); if(b) go(b.dataset.tab); });
 const main=$('#main');
@@ -381,7 +391,7 @@ main.addEventListener('toggle',ev=>{ const d=ev.target; if(S.view==='program' &&
 main.addEventListener('click',ev=>{
   const chip=ev.target.closest('.chip'); if(chip){ S.dayId=chip.dataset.day; S.picked=true; S.draft=null; render(); return; }
   const b=ev.target.closest('button[data-act]'); if(!b) return; const act=b.dataset.act;
-  if(S.view==='log'){ const card=b.closest('.card'); if(!card) return; const ei=+card.dataset.ei, e=S.draft.entries[ei];
+  if(S.view==='log'){ const card=b.closest('.card'); if(!card) return; if(isDeload(S.date) && act!=='info') return; const ei=+card.dataset.ei, e=S.draft.entries[ei];
     if(act==='ck'){ const si=+b.closest('.set').dataset.si, s=e.sets[si]; if(s.done){ s.done=false; } else { if(!readSet(card,e,si)){ const f=b.closest('.set').querySelector('input'); if(f) f.focus(); return; } s.done=true; delete s.touched; } saveDraft(); redrawCard(ei); }
     else if(act==='add'){ e.sets.push({}); redrawCard(ei); }
     else if(act==='rem'){ const s=e.sets.pop(); if(s && s.done) saveDraft(); redrawCard(ei); }
