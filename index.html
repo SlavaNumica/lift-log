@@ -119,7 +119,7 @@ select.pick{width:100%;height:50px;border:0;background:var(--card);border-radius
 </div>
 <script>
 "use strict";
-const BUILD="1797644080";
+const BUILD="1797647107";
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem('liftlog.v1.'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('liftlog.v1.'+k, JSON.stringify(v)); }catch(e){} }
@@ -218,7 +218,7 @@ const DELOAD={start:'2027-01-04',every:10};
 function dayNo(iso){ const [y,m,d]=iso.split('-').map(Number); return Math.round(Date.UTC(y,m-1,d)/864e5); }
 function isDeload(iso){ const n=dayNo(iso), mon=n-((n+3)%7), diff=mon-dayNo(DELOAD.start); return diff>=0 && diff%(DELOAD.every*7)===0; }
 function day(){ return S.program.days.find(d=>d.id===S.dayId) || S.program.days[0]; }
-function nextDay(){ const list=all(); const days=S.program.days; for(let i=list.length-1;i>=0;i--){ const ix=days.findIndex(d=>d.id===list[i].dayId||norm(d.name)===norm(list[i].day)); if(ix>=0) return days[(ix+1)%days.length].id; } return days[0] && days[0].id; }
+function nextDay(){ const days=S.program.days; if(!days.length) return undefined; let done=new Set(); for(const x of all()){ const d=days.find(d=>d.id===x.dayId||norm(d.name)===norm(x.day)); if(!d) continue; if(done.has(d.id)) done=new Set(); done.add(d.id); if(done.size>=days.length) done=new Set(); } return (days.find(d=>!done.has(d.id))||days[0]).id; }
 function sid(){ return 's-'+S.date.replace(/-/g,'')+'-'+S.dayId; }
 function buildDraft(){
   const d=day(); if(!d){ S.draft=null; return; }
