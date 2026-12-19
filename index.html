@@ -119,7 +119,7 @@ select.pick{width:100%;height:50px;border:0;background:var(--card);border-radius
 </div>
 <script>
 "use strict";
-const BUILD="1797643406";
+const BUILD="1797644080";
 const LS = {
   get(k, d){ try{ const v = localStorage.getItem('liftlog.v1.'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
   set(k, v){ try{ localStorage.setItem('liftlog.v1.'+k, JSON.stringify(v)); }catch(e){} }
@@ -229,8 +229,19 @@ function buildDraft(){
   if(ex) for(const e of ex.entries) if(!used.has(e)) entries.push({x:{name:e.ex,sets:e.sets.length,reps:''}, ex:e.ex, sets:e.sets.map(s=>Object.assign({},s,{done:true}))});
   S.draft={id, dayId:d.id, day:d.name, date:S.date, entries, u:ex?ex.u:0};
 }
+function target(e){
+  const L=e._l ? e._l.sets.filter(s=>s.w!=null) : []; const rs=String(e.x.reps==null?'':e.x.reps).trim();
+  const m=/^(\d+)\s*[-\u2013]\s*(\d+)$/.exec(rs); let lo, hi, fixed=false;
+  if(m){ lo=+m[1]; hi=+m[2]; } else if(/^\d+$/.test(rs)){ lo=hi=+rs; fixed=true; } else return L;
+  if(!L.length || isDeload(S.date)) return L;
+  const top=L.every(s=> s.r==null ? fixed : s.r>=hi);
+  return L.map(s=>{ const o=Object.assign({},s);
+    if(top){ if(s.p!=null){ let x=(s.x||0)+2.5, pp=s.p; if(x>=45){ pp++; x-=45; } o.p=pp; o.x=x; o.w=pp*45+x; } else o.w=s.w+2.5; o.r=lo; }
+    else if(s.r!=null && s.r<hi) o.r=s.r+1;
+    return o; });
+}
 function sugg(e,i){
-  const L=e._l ? e._l.sets.filter(s=>s.w!=null) : []; let li=L.length ? (L[i]||L[L.length-1]) : null;
+  const L=target(e); let li=L.length ? (L[i]||L[L.length-1]) : null;
   const rs=String(e.x.reps==null?'':e.x.reps).trim(); if(/^\d+$/.test(rs)) li=Object.assign({},li||{},{r:Number(rs)});
   let pj=-1; for(let j=i-1;j>=0;j--) if(e.sets[j].done){ pj=j; break; }
   if(pj<0) return li; const p=e.sets[pj], lp=L[pj]; if(!li) return p;
@@ -282,7 +293,7 @@ function renderLog(){
   let h='<div class="bar"><div class="days" role="group" aria-label="Training day">'+S.program.days.map(d=>'<button class="chip" title="'+esc(d.name)+'" aria-label="'+esc(d.name)+(d.id===nx?', next':'')+'" data-day="'+esc(d.id)+'" aria-pressed="'+(d.id===S.dayId)+'">'+esc(shortDay(d.name))+(d.id===nx?'<small></small>':'')+'</button>').join('')+'</div>'
     +'<div class="meta"><label for="date">Date</label><input type="date" id="date" value="'+esc(S.date)+'" max="'+today()+'"><span class="prog" id="prog">'+progText()+'</span></div></div>';
   h+=S.draft.entries.map(cardHTML).join('') || '<p class="empty">This day has no exercises yet. Add them under Program.</p>';
-  h+='<p class="hint">Grey numbers are what you did in each set the last time you did this exercise. Tap ✓ to log them as they are, or type over them first. Every confirmed set saves by itself.</p>';
+  h+='<p class="hint">Grey numbers are your target: last time plus one rep, or 2.5 lb more and the lowest reps once every set reached the top of the range. Tap ✓ to log them as they are, or type over them first. Every confirmed set saves by itself.</p>';
   $('#main').innerHTML=h;
 }
 function readSet(card, e, i){
